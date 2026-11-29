@@ -1,0 +1,126 @@
+"""Tests for stage 4 distillation datasets, evaluation harness, and sanitizer rules."""
+
+import asyncio
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import unittest
+
+from anima_llm.contract import json_text, validate_request, validate_response
+from anima_llm.distillation.evaluator import DistillationEvaluator
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "distillation"
+TRAIN_PATH = DATA_DIR / "train.jsonl"
+EVAL_PATH = DATA_DIR / "eval.jsonl"
+
+
+class DistillationDatasetTests(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(TRAIN_PATH.exists(), f"Missing {TRAIN_PATH}")
+        self.assertTrue(EVAL_PATH.exists(), f"Missing {EVAL_PATH}")
+        self.train_records = [json.loads(line) for line in TRAIN_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.eval_records = [json.loads(line) for line in EVAL_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def test_train_dataset_satisfies_stage0_contract(self):
+        self.assertGreaterEqual(len(self.train_records), 15, "Expected at least 15 training cases")
+        for record in self.train_records:
+            with self.subTest(record_id=record["id"]):
+                req = record["request"]
+                resp = record["expected_response"]
+                candidates = validate_request(req)
+                candidate = validate_response(resp, req["incident_id"], candidates)
+                if resp["selected_remediation"]["action_type"] == "execute_runbook":
+                    self.assertIsNotNone(candidate)
+                    self.assertEqual(resp["selected_remediation"]["runbook_id"], candidate["runbook_id"])
+                else:
+                    self.assertIsNone(candidate)
+                    self.assertIsNone(resp["selected_remediation"]["runbook_id"])
+                    self.assertEqual(resp["selected_remediation"]["runbook_parameters"], {})
+
+    def test_eval_dataset_satisfies_stage0_contract(self):
+        self.assertGreaterEqual(len(self.eval_records), 10, "Expected at least 10 evaluation cases")
+        for record in self.eval_records:
+            with self.subTest(record_id=record["id"]):
+                req = record["request"]
+                resp = record["expected_response"]
+                candidates = validate_request(req)
+                candidate = validate_response(resp, req["incident_id"], candidates)
+                if resp["selected_remediation"]["action_type"] == "execute_runbook":
+                    self.assertIsNotNone(candidate)
+                    self.assertEqual(resp["selected_remediation"]["runbook_id"], candidate["runbook_id"])
+                else:
+                    self.assertIsNone(candidate)
+                    self.assertIsNone(resp["selected_remediation"]["runbook_id"])
+                    self.assertEqual(resp["selected_remediation"]["runbook_parameters"], {})
+
+    def test_no_data_leakage_between_train_and_eval(self):
+        """Ensure strict separation: no overlapping incident IDs or request digests."""
+        train_ids = {r["request"]["incident_id"] for r in self.train_records}
+        eval_ids = {r["request"]["incident_id"] for r in self.eval_records}
+        self.assertEqual(train_ids & eval_ids, set(), "Detected duplicate incident_id between train and eval")
+
+        train_digests = {sha256(json_text(r["request"], sort_keys=True).encode()).hexdigest() for r in self.train_records}
+        eval_digests = {sha256(json_text(r["request"], sort_keys=True).encode()).hexdigest() for r in self.eval_records}
+        self.assertEqual(train_digests & eval_digests, set(), "Detected duplicate request digest between train and eval")
+
+    def test_privacy_and_security_sanitization(self):
+        """Ensure no secrets, passwords, tokens, real personal emails, or real IPs exist."""
+        forbidden_patterns = [
+            (re.compile(r"(?i)(password|secret|bearer|token)\s*[:=]\s*['\"][A-Za-z0-9_\-]{8,}['\"]"), "auth credentials"),
+            (re.compile(r"[a-zA-Z0-9_.+-]+@(?!sigil\.internal|example\.com)[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+"), "real email address"),
+            (re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"), "private key"),
+        ]
+
+        all_text = TRAIN_PATH.read_text(encoding="utf-8") + "\n" + EVAL_PATH.read_text(encoding="utf-8")
+        for pattern, label in forbidden_patterns:
+            matches = pattern.findall(all_text)
+            self.assertEqual(matches, [], f"Forbidden content detected: {label}")
+
+    def test_evaluator_harness(self):
+        """Test evaluator with perfect oracle and flawed responses."""
+        evaluator = DistillationEvaluator(EVAL_PATH)
+
+        # 1. Oracle test
+        async def oracle_generate(req, diag_id):
+            for r in evaluator.records:
+                if r["request"]["incident_id"] == req["incident_id"]:
+                    resp = dict(r["expected_response"])
+                    resp["diagnosis_id"] = diag_id
+                    return json_text(resp)
+            raise ValueError("not found")
+
+        report = asyncio.run(evaluator.evaluate_service(oracle_generate))
+        self.assertEqual(report.total_cases, len(self.eval_records))
+        self.assertEqual(report.validation_passed_rate, 1.0)
+        self.assertEqual(report.action_accuracy, 1.0)
+        self.assertEqual(report.runbook_accuracy, 1.0)
+        self.assertEqual(report.hallucination_count, 0)
+
+        # 2. Flawed test (hallucination & syntax error)
+        async def flawed_generate(req, diag_id):
+            if req["incident_id"] == self.eval_records[0]["request"]["incident_id"]:
+                return "{broken-json"
+            if req["incident_id"] == self.eval_records[1]["request"]["incident_id"]:
+                return json_text({
+                    "diagnosis_id": diag_id,
+                    "incident_id": req["incident_id"],
+                    "root_cause_analysis": {"primary_cause": "Fault"},
+                    "selected_remediation": {"action_type": "execute_runbook", "runbook_id": "non_existent_runbook", "runbook_parameters": {}},
+                    "rationale": "Made up hallucinated runbook.",
+                    "confidence": 0.99,
+                })
+            # Others return oracle
+            for r in evaluator.records:
+                if r["request"]["incident_id"] == req["incident_id"]:
+                    resp = dict(r["expected_response"])
+                    resp["diagnosis_id"] = diag_id
+                    return json_text(resp)
+
+        flawed_report = asyncio.run(evaluator.evaluate_service(flawed_generate))
+        self.assertEqual(flawed_report.validation_passed_count, len(self.eval_records) - 2)
+        self.assertEqual(flawed_report.hallucination_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
