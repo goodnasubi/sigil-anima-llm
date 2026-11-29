@@ -1,0 +1,30 @@
+{
+  "response": {
+    "diagnosis_id": "3a0ea62f-4323-4f6b-acf7-d934d5dce376",
+    "incident_id": "6a1463cc-0b17-401e-820a-229c7bb092aa",
+    "root_cause_analysis": {
+      "primary_cause": "Diagnosis unavailable."
+    },
+    "rationale": "Human investigation required (timeout).",
+    "confidence": 0,
+    "selected_remediation": {
+      "action_type": "escalate_to_human",
+      "runbook_id": null,
+      "runbook_parameters": {}
+    }
+  },
+  "review": {
+    "candidate": null,
+    "fallback_reason": "timeout",
+    "incident_summary": "Disk is nearly full and writes fail with ENOSPC.",
+    "log_extracts": [
+      {
+        "timestamp": "2026-11-29T03:59:00Z",
+        "level": "ERROR",
+        "message": "ENOSPC: no space left on device",
+        "component": "storage"
+      }
+    ],
+    "audit_record_id": "642a368a-0c2b-46d8-a25c-2dd7895df800"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "response": {
+    "diagnosis_id": "7b102412-b5d4-4059-9689-96e3546df628",
+    "incident_id": "6a1463cc-0b17-401e-820a-229c7bb092aa",
+    "root_cause_analysis": {
+      "primary_cause": "Disk is nearly full and writes fail with ENOSPC."
+    },
+    "rationale": "The incident indicates a disk issue where the system is nearly full, which is a critical problem that requires a runbook to address. The 'inspect_disk' runbook is suitable for this scenario.",
+    "confidence": 0.95,
+    "selected_remediation": {
+      "action_type": "escalate_to_human",
+      "runbook_id": null,
+      "runbook_parameters": {}
+    }
+  },
+  "review": {
+    "candidate": {
+      "runbook_id": "inspect_disk",
+      "title": "Inspect disk usage",
+      "description": "Review disk usage and identify the largest directories.",
+      "risk_level": "safe",
+      "runbook_parameters": {}
+    },
+    "fallback_reason": null,
+    "incident_summary": "Disk is nearly full and writes fail with ENOSPC.",
+    "log_extracts": [
+      {
+        "timestamp": "2026-11-29T03:59:00Z",
+        "level": "ERROR",
+        "message": "ENOSPC: no space left on device",
+        "component": "storage"
+      }
+    ],
+    "audit_record_id": "4e32b125-fd07-40d5-ac29-4d9a8415d623"
+  }
+}

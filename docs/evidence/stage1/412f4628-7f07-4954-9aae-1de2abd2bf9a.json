@@ -1,0 +1,44 @@
+{
+  "record_id": "412f4628-7f07-4954-9aae-1de2abd2bf9a",
+  "incident_id": "6a1463cc-0b17-401e-820a-229c7bb092aa",
+  "timestamp": "2026-11-29T04:08:33.492348Z",
+  "decision_source": {
+    "provider": "llama.cpp",
+    "runtime_version": "b6800-0398752d",
+    "instance_id": "codex-cloud-qwen3-17931",
+    "host_environment": "Codex Cloud"
+  },
+  "model_metadata": {
+    "model_name": "Qwen3-0.6B",
+    "weights_version": "sha256:34d2ca5e0ab03487bd1883013f2aca671fc5440dfa6dbacf9e439ef677ca0626",
+    "weights_sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+    "quantization": "Q4_K_M",
+    "context_window_tokens": 4096
+  },
+  "request_digest": "6c59e3ad06176e9b34d226ef64542794e3de9c5bd261bbe0712afc7c3fb51c4d",
+  "raw_response_text": "{\"diagnosis_id\": \"aff86ac6-2706-4e74-88b6-ac9ce4f9fe67\", \"incident_id\": \"6a1463cc-0b17-401e-820a-229c7bb092aa\", \"root_cause_analysis\": {\"primary_cause\": \"Disk is nearly full and writes fail with ENOSPC.\"}, \"selected_remediation\": {\"action_type\": \"execute_runbook\", \"runbook_id\": \"inspect_disk\", \"runbook_parameters\": {}},\"rationale\": \"The incident indicates a disk issue where the system is nearly full, leading to write failures. The 'inspect_disk' runbook is designed to review disk usage and identify the largest directories, which aligns with the observed issue. This action addresses the root cause of the problem.\" , \"confidence\": 0.95}",
+  "parsed_response": {
+    "diagnosis_id": "aff86ac6-2706-4e74-88b6-ac9ce4f9fe67",
+    "incident_id": "6a1463cc-0b17-401e-820a-229c7bb092aa",
+    "root_cause_analysis": {
+      "primary_cause": "Disk is nearly full and writes fail with ENOSPC."
+    },
+    "selected_remediation": {
+      "action_type": "execute_runbook",
+      "runbook_id": "inspect_disk",
+      "runbook_parameters": {}
+    },
+    "rationale": "The incident indicates a disk issue where the system is nearly full, leading to write failures. The 'inspect_disk' runbook is designed to review disk usage and identify the largest directories, which aligns with the observed issue. This action addresses the root cause of the problem.",
+    "confidence": 0.95
+  },
+  "validation_result": {
+    "passed": true,
+    "errors": []
+  },
+  "confidence": 0.95,
+  "threshold_applied": 0.7,
+  "decision_adopted": false,
+  "fallback_triggered": false,
+  "fallback_reason": null,
+  "latency_ms": 10007.659
+}

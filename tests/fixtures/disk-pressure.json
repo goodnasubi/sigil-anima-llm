@@ -1,0 +1,22 @@
+{
+  "incident_id": "6a1463cc-0b17-401e-820a-229c7bb092aa",
+  "timestamp": "2026-11-29T04:00:00Z",
+  "detection_event": {
+    "source": "sigil-argus-observe",
+    "severity": "high",
+    "summary": "Disk is nearly full and writes fail with ENOSPC.",
+    "detected_at": "2026-11-29T03:59:00Z"
+  },
+  "telemetry_summary": {
+    "metrics": [
+      {"name": "disk_used", "current_value": 99, "threshold_value": 90, "unit": "percent", "trend": "increasing"}
+    ],
+    "log_extracts": [
+      {"timestamp": "2026-11-29T03:59:00Z", "level": "ERROR", "message": "ENOSPC: no space left on device", "component": "storage"}
+    ]
+  },
+  "runbook_candidates": [
+    {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage and identify the largest directories.", "risk_level": "safe"},
+    {"runbook_id": "inspect_queue", "title": "Inspect job queue", "description": "Review jobs waiting in the service queue.", "risk_level": "safe"}
+  ]
+}

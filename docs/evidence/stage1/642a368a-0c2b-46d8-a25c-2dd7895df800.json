@@ -1,0 +1,33 @@
+{
+  "record_id": "642a368a-0c2b-46d8-a25c-2dd7895df800",
+  "incident_id": "6a1463cc-0b17-401e-820a-229c7bb092aa",
+  "timestamp": "2026-11-29T04:09:25.245627Z",
+  "decision_source": {
+    "provider": "llama.cpp",
+    "runtime_version": "b6800-0398752d",
+    "instance_id": "codex-cloud-qwen3-17931",
+    "host_environment": "Codex Cloud"
+  },
+  "model_metadata": {
+    "model_name": "Qwen3-0.6B",
+    "weights_version": "sha256:34d2ca5e0ab03487bd1883013f2aca671fc5440dfa6dbacf9e439ef677ca0626",
+    "weights_sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+    "quantization": "Q4_K_M",
+    "context_window_tokens": 4096
+  },
+  "request_digest": "6c59e3ad06176e9b34d226ef64542794e3de9c5bd261bbe0712afc7c3fb51c4d",
+  "raw_response_text": "",
+  "parsed_response": null,
+  "validation_result": {
+    "passed": false,
+    "errors": [
+      "timeout"
+    ]
+  },
+  "confidence": null,
+  "threshold_applied": 0.7,
+  "decision_adopted": false,
+  "fallback_triggered": true,
+  "fallback_reason": "timeout",
+  "latency_ms": 502.747
+}
