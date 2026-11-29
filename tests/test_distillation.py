@@ -325,7 +325,7 @@ class DistillationDatasetTests(unittest.TestCase):
             resolve_native_config({"timeout_seconds": 30})
 
     def test_colab_notebook_structure_and_backends(self):
-        """Ensure Colab notebook validates: oracle is explicitly labeled smoke test and final cell uses real native backend."""
+        """Ensure Colab notebook validates: oracle is explicitly labeled smoke test and final cell uses real llama.cpp backend."""
         nb_path = Path(__file__).resolve().parent.parent / "notebooks" / "distillation_colab.ipynb"
         self.assertTrue(nb_path.exists(), f"Missing {nb_path}")
         nb = json.loads(nb_path.read_text(encoding="utf-8"))
@@ -334,16 +334,16 @@ class DistillationDatasetTests(unittest.TestCase):
 
         # Find oracle cell and final evaluation cell
         oracle_cells = []
-        native_eval_cells = []
+        llama_cpp_eval_cells = []
         config_gen_cells = []
 
         for idx, cell in enumerate(cells):
             src = "".join(cell.get("source", []))
             if "mock_oracle" in src:
                 oracle_cells.append((idx, src))
-            if "evaluate_distillation.py" in src and "--backend native" in src:
-                native_eval_cells.append((idx, src))
-            if "distilled_native_config.json" in src and "weights_sha256" in src:
+            if "evaluate_distillation.py" in src and "--backend llama_cpp" in src:
+                llama_cpp_eval_cells.append((idx, src))
+            if "distilled_llama_cpp_config.json" in src and "weights_sha256" in src:
                 config_gen_cells.append((idx, src))
 
         # 1. Oracle must be explicitly labeled as smoke test
@@ -352,14 +352,14 @@ class DistillationDatasetTests(unittest.TestCase):
         self.assertIn("スモークテスト", oracle_src, "Oracle evaluation must be explicitly labeled as smoke test")
 
         # 2. Config generation cell must exist and prepare GGUF config with sha256
-        self.assertEqual(len(config_gen_cells), 1, "Expected config generation cell for native evaluation")
+        self.assertEqual(len(config_gen_cells), 1, "Expected config generation cell for llama.cpp evaluation")
 
-        # 3. Final comparison cell must use real native backend
-        self.assertEqual(len(native_eval_cells), 1, "Expected real native backend evaluation cell")
-        native_idx, native_src = native_eval_cells[0]
-        self.assertGreater(native_idx, oracle_idx, "Final comparison cell must come after smoke test")
-        self.assertIn("--backend native", native_src)
-        self.assertIn("--config", native_src)
+        # 3. Final comparison cell must use real llama.cpp backend
+        self.assertEqual(len(llama_cpp_eval_cells), 1, "Expected real llama.cpp backend evaluation cell")
+        llama_idx, llama_src = llama_cpp_eval_cells[0]
+        self.assertGreater(llama_idx, oracle_idx, "Final comparison cell must come after smoke test")
+        self.assertIn("--backend llama_cpp", llama_src)
+        self.assertIn("--config", llama_src)
 
 
 if __name__ == "__main__":
