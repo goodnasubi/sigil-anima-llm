@@ -157,7 +157,7 @@
 | `selected_remediation` | object | **必須** | 下記の制約を満たすこと。 | 選択された対処アクション。 |
 | `selected_remediation.action_type` | string (enum) | **必須** | `"execute_runbook"`, `"escalate_to_human"`, `"no_action_needed"` のいずれか。 | 実行アクションの区分。 |
 | `selected_remediation.runbook_id` | string \| null | 条件付き必須 | 1. `action_type == "execute_runbook"` の場合: 入力 `runbook_candidates` に含まれる `runbook_id` のいずれかと**完全一致**すること（必須）。<br>2. それ以外の場合: `null` であること。 | 選択したランブックの ID。 |
-| `selected_remediation.runbook_parameters` | object | 任意 | 指定されたランブックの `parameters_schema` に適合すること。 | ランブック実行用引数。 |
+| `selected_remediation.runbook_parameters` | object | 任意 | 1. `action_type == "execute_runbook"` の場合: 指定されたランブックの `parameters_schema` に適合すること（引数不要時は空オブジェクト `{}`）。<br>2. それ以外の場合: 空オブジェクト `{}` であること（`null` 不可、型は常に `object`）。 | ランブック実行用引数。 |
 | `rationale` | string | **必須** | 10〜2000 文字。空文字不可。 | この判断・ランブック選定に至った論理的根拠・証拠。 |
 | `confidence` | number (float) | **必須** | `0.0 <= confidence <= 1.0` の有限数（小数点以下最大 4 桁推奨）。 | 判断の確信度。 |
 
@@ -177,6 +177,7 @@
 3. **データ型の不一致**
    - 数値型に文字列が入っている（例: `"confidence": "0.85"`）。
    - 配列であるべき箇所にオブジェクトや文字列が入っている。
+   - `selected_remediation.runbook_parameters` に `null` や非オブジェクト型が設定されている（`object` 型制約違反）。
    - `confidence` が `NaN`, `Infinity`, `-Infinity` などの不正な浮動小数点数である。
 4. **値の範囲制約違反**
    - `confidence` が `0.0` 未満、または `1.0` を超えている。
@@ -184,10 +185,10 @@
 5. **未知のランブック指定（ハルシネーションの遮断）**
    - `action_type` が `"execute_runbook"` であるにもかかわらず、指定された `runbook_id` がリクエストの `runbook_candidates` 配列内に存在しない。
 6. **アクション種別とランブック指定の不整合**
-   - `action_type` が `"escalate_to_human"` または `"no_action_needed"` であるにもかかわらず、`runbook_id` に値が設定されている。
+   - `action_type` が `"escalate_to_human"` または `"no_action_needed"` であるにもかかわらず、`runbook_id` に値が設定されている、または `runbook_parameters` に空オブジェクト `{}` 以外の値が設定されている。
    - `action_type` が `"execute_runbook"` であるにもかかわらず、`runbook_id` が `null` または空文字である。
 7. **ランブック引数のスキーマ不適合**
-   - `selected_remediation.runbook_parameters` が、当該ランブックの `parameters_schema` 定義（JSON Schema）に適合しない。
+   - `selected_remediation.runbook_parameters` が、当該ランブックの `parameters_schema` 定義（JSON Schema）に適合しない、または `null` である。
 8. **インシデント整合性違反**
    - レスポンスの `incident_id` が、リクエストの `incident_id` と一致しない。
 
@@ -203,7 +204,7 @@
    - **`confidence < CONFIDENCE_THRESHOLD` の場合、自動実行判断は無条件で却下（不採用）される。**
    - LLM が `action_type: "execute_runbook"` を提案していた場合でも、システム側で強制的にアクション種別を `"escalate_to_human"` に上書きし、自動実行を抑止する。
    - **非実行アクション契約への整合化**:
-     - この上書き処理の際、非実行アクションの出力契約（第 3.2 節制約および第 4.1 節検証規則 6: 非実行アクションでは `runbook_id` は `null`）に厳格に適合させるため、システム側で **`runbook_id` を `null` に上書き設定し、`runbook_parameters` もクリア（`{}` または `null`）する**。
+     - この上書き処理の際、非実行アクションの出力契約（第 3.2 節制約および第 4.1 節検証規則 6: 非実行アクションでは `runbook_id` は `null`、`runbook_parameters` は `{}`）に厳格に適合させるため、システム側で **`runbook_id` を `null` に上書き設定し、`runbook_parameters` も空オブジェクト `{}` にクリア（上書き）する**（型制約が `object` であり `null` は許容されないため、必ず `{}` で統一する）。
      - これにより、低確信により安全側へ変換された応答データ自体も出力スキーマ検証を満たし、呼び出し元で形式検証エラーを引き起こすことなく安全に後続処理（通知等）へ渡される。
    - **監査証跡の保持**:
      - LLM が当初提案していた元データ（元の `action_type`, `runbook_id`, `runbook_parameters`）および確信度不足による却下の事実は、事後検証のため判断監査記録（第 6 節）に完全な形で記録・保持される。
@@ -293,7 +294,7 @@
 縮退動作が発動した場合、システムは以下を**厳格に実行**する。
 
 1. **判断を行わない（自動実行の完全遮断）**
-   - いかなるランブックの自動実行もトリガーしない。推論結果に含まれるランブック指定は完全に無効化される（第 5 節 2 項に基づき、低確信によるエスカレーション上書き時も `runbook_id` は `null` に、`runbook_parameters` はクリアされ、非実行アクションとして出力契約に整合する状態とされる）。
+   - いかなるランブックの自動実行もトリガーしない。推論結果に含まれるランブック指定は完全に無効化される（第 5 節 2 項に基づき、低確信によるエスカレーション上書き時も `runbook_id` は `null` に、`runbook_parameters` は空オブジェクト `{}` にクリアされ、非実行アクションとして出力契約に整合する状態とされる）。
 2. **安全側に倒れる（現状維持）**
    - 自動的な設定変更や環境変更は行わず、既存の稼働状態を維持する。
 3. **人間へのエスカレーション**
