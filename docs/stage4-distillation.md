@@ -74,6 +74,9 @@ ADR 0070（Sigil リポジトリ `docs/decisions/0070-anima-llm-stage-plan.md`�
   - `optimizer`: AdamW (fp16 / bf16)
 - **プロンプト構造**: 段 0 / 段 1 の推論時と完全に同一のシステムプロンプト（`llama_cpp.py` / `native.py` 準拠）およびインシデント JSON 入力、期待レスポンス JSON 出力を使用。
 - **GGUF 変換と量子化**: 学習完了後、LoRA 重みをベースモデルにマージし、llama.cpp の `convert_hf_to_gguf.py` および `llama-quantize` により `Q4_K_M` 形式へ量子化変換。
+- **スモークテストと実バックエンド比較評価**:
+  - **ハーネススモークテスト**: `mock_oracle` を用いて、データセットおよび評価ハーネスの動作確認・疎通検証を事前スモークテストとして実施。
+  - **実バックエンド評価**: 最終比較評価セルでは、エクスポートされた量子化重み（GGUF: `distilled_qwen_q4_k_m.gguf`）のハッシュ値を検証し、Sigil ネイティブ推論バックエンド（`native`）へ読み込んで実際の CPU 推論を実行。契約適合率・アクション一致率・ランブック選定一致率・実測遅延を客観的に比較測定。
 
 ---
 

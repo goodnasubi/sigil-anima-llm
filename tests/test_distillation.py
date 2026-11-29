@@ -324,6 +324,43 @@ class DistillationDatasetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_native_config({"timeout_seconds": 30})
 
+    def test_colab_notebook_structure_and_backends(self):
+        """Ensure Colab notebook validates: oracle is explicitly labeled smoke test and final cell uses real native backend."""
+        nb_path = Path(__file__).resolve().parent.parent / "notebooks" / "distillation_colab.ipynb"
+        self.assertTrue(nb_path.exists(), f"Missing {nb_path}")
+        nb = json.loads(nb_path.read_text(encoding="utf-8"))
+        cells = nb.get("cells", [])
+        self.assertGreaterEqual(len(cells), 8, "Expected at least 8 notebook cells")
+
+        # Find oracle cell and final evaluation cell
+        oracle_cells = []
+        native_eval_cells = []
+        config_gen_cells = []
+
+        for idx, cell in enumerate(cells):
+            src = "".join(cell.get("source", []))
+            if "mock_oracle" in src:
+                oracle_cells.append((idx, src))
+            if "evaluate_distillation.py" in src and "--backend native" in src:
+                native_eval_cells.append((idx, src))
+            if "distilled_native_config.json" in src and "weights_sha256" in src:
+                config_gen_cells.append((idx, src))
+
+        # 1. Oracle must be explicitly labeled as smoke test
+        self.assertEqual(len(oracle_cells), 1, "Expected exactly 1 oracle cell")
+        oracle_idx, oracle_src = oracle_cells[0]
+        self.assertIn("スモークテスト", oracle_src, "Oracle evaluation must be explicitly labeled as smoke test")
+
+        # 2. Config generation cell must exist and prepare GGUF config with sha256
+        self.assertEqual(len(config_gen_cells), 1, "Expected config generation cell for native evaluation")
+
+        # 3. Final comparison cell must use real native backend
+        self.assertEqual(len(native_eval_cells), 1, "Expected real native backend evaluation cell")
+        native_idx, native_src = native_eval_cells[0]
+        self.assertGreater(native_idx, oracle_idx, "Final comparison cell must come after smoke test")
+        self.assertIn("--backend native", native_src)
+        self.assertIn("--config", native_src)
+
 
 if __name__ == "__main__":
     unittest.main()
