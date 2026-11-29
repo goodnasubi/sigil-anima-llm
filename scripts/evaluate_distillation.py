@@ -10,6 +10,33 @@ from anima_llm.contract import json_text
 from anima_llm.distillation.evaluator import DistillationEvaluator
 
 
+def resolve_native_config(config: dict) -> tuple[dict, float]:
+    """Resolve native runtime configuration from either generation or classification config format."""
+    timeout = config.get("timeout_seconds", 90)
+    if "native" in config and isinstance(config["native"], dict):
+        nested = config["native"]
+        model_meta = nested.get("model_metadata") or config.get("model_metadata") or {}
+        native_cfg = {
+            "weights_path": nested.get("weights_path") or config.get("weights_path"),
+            "weights_sha256": nested.get("weights_sha256") or model_meta.get("weights_sha256") or config.get("weights_sha256"),
+            "context_window_tokens": nested.get("context_window_tokens") or model_meta.get("context_window_tokens") or config.get("context_window_tokens", 4096),
+        }
+        timeout = nested.get("timeout_seconds", timeout)
+    else:
+        model_meta = config.get("model_metadata", {})
+        native_cfg = {
+            "weights_path": config.get("weights_path"),
+            "weights_sha256": model_meta.get("weights_sha256") or config.get("weights_sha256"),
+            "context_window_tokens": model_meta.get("context_window_tokens") or config.get("context_window_tokens", 4096),
+        }
+    if not native_cfg.get("weights_path") or not native_cfg.get("weights_sha256"):
+        raise ValueError(
+            "Native configuration requires 'weights_path' and 'weights_sha256' "
+            "(either at top-level/model_metadata or nested under 'native')"
+        )
+    return native_cfg, float(timeout)
+
+
 async def run_evaluation(dataset_path: Path, backend_type: str, config_path: Path = None, output_format: str = "markdown"):
     evaluator = DistillationEvaluator(dataset_path)
 
@@ -29,7 +56,7 @@ async def run_evaluation(dataset_path: Path, backend_type: str, config_path: Pat
         if not config_path or not config_path.exists():
             print("Error: --config required for llama_cpp backend", file=sys.stderr)
             sys.exit(1)
-        config = json.loads(config_path.read_text())
+        config = json.loads(config_path.read_text(encoding="utf-8"))
         client = LlamaCpp(
             config["url"],
             config.get("timeout_seconds", 30),
@@ -44,8 +71,9 @@ async def run_evaluation(dataset_path: Path, backend_type: str, config_path: Pat
         if not config_path or not config_path.exists():
             print("Error: --config required for native backend", file=sys.stderr)
             sys.exit(1)
-        config = json.loads(config_path.read_text())
-        runtime = load_native(config["native"], config.get("timeout_seconds", 90))
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        native_cfg, timeout = resolve_native_config(config)
+        runtime = load_native(native_cfg, timeout)
         generate_fn = runtime.generate
 
     else:

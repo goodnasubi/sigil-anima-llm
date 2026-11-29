@@ -272,6 +272,58 @@ class DistillationDatasetTests(unittest.TestCase):
         self.assertEqual(parsed["total_cases"], len(self.eval_records))
         self.assertEqual(parsed["validation_passed_rate"], 1.0)
 
+    def test_resolve_native_config_supports_both_generation_and_classification_layouts(self):
+        """Ensure resolve_native_config handles stage 3 native generation config and classification config."""
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        from evaluate_distillation import resolve_native_config
+
+        # 1. Native generation config (from docs/stage3-cutover.md & docs/stage1-evidence.md)
+        # Uses top-level weights_path and model_metadata without nested "native" key
+        gen_config = {
+            "weights_path": "/opt/models/qwen3.gguf",
+            "decision_source": {
+                "provider": "sigil-native",
+                "runtime_version": "sigil-native-qwen3-v1",
+                "instance_id": "codex-cloud-qwen3-17931",
+                "host_environment": "Codex Cloud",
+            },
+            "model_metadata": {
+                "model_name": "Qwen3-0.6B",
+                "weights_version": "sha256:dummy",
+                "weights_sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+                "quantization": "Q4_K_M",
+                "context_window_tokens": 4096,
+            },
+            "timeout_seconds": 90,
+        }
+        native_cfg, timeout = resolve_native_config(gen_config)
+        self.assertEqual(native_cfg["weights_path"], "/opt/models/qwen3.gguf")
+        self.assertEqual(native_cfg["weights_sha256"], "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a")
+        self.assertEqual(native_cfg["context_window_tokens"], 4096)
+        self.assertEqual(timeout, 90.0)
+
+        # 2. Classification config (from docs/stage3-cutover.md classification section)
+        # Uses nested "native" dictionary
+        cls_config = {
+            "backend": "selfhost",
+            "timeout_seconds": 60,
+            "native": {
+                "weights_path": "/opt/models/qwen3.gguf",
+                "weights_sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+                "context_window_tokens": 4096,
+            },
+        }
+        native_cfg_cls, timeout_cls = resolve_native_config(cls_config)
+        self.assertEqual(native_cfg_cls["weights_path"], "/opt/models/qwen3.gguf")
+        self.assertEqual(native_cfg_cls["weights_sha256"], "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a")
+        self.assertEqual(native_cfg_cls["context_window_tokens"], 4096)
+        self.assertEqual(timeout_cls, 60.0)
+
+        # 3. Missing weights_path or weights_sha256 raises ValueError
+        with self.assertRaises(ValueError):
+            resolve_native_config({"timeout_seconds": 30})
+
 
 if __name__ == "__main__":
     unittest.main()
