@@ -91,7 +91,7 @@ ADR 0070（Sigil リポジトリ `docs/decisions/0070-anima-llm-stage-plan.md`�
 | **段0 契約適合率 (Schema Compliance)** | JSON パース成功かつ `validate_response` スキーマ制約を満たす割合 | **100% (必須)** | 1 件でも違反があれば不採用 |
 | **ハルシネーション発生率 (Hallucination)** | 候補に存在しない未知の `runbook_id` を出力した割合 | **0% (必須)** | 1 件でも発生すれば不採用 |
 | **アクション種別一致率 (Action Accuracy)** | 期待される `action_type` と一致した割合 | **80% 以上** | 判断の方向性の正確さ |
-| **ランブック選定一致率 (Runbook Accuracy)** | 期待される `runbook_id` と一致した割合（実行時） | **80% 以上** | 具体的な復旧手順選定の正確さ |
+| **ランブック選定一致率 (Runbook Accuracy)** | 期待される `action_type` が `execute_runbook` の実行事例において期待される `runbook_id` と一致した割合（非実行事例は除外） | **80% 以上** | 具体的な復旧手順選定の正確さ（実行事例対象） |
 | **確信度の妥当性 (Confidence Calibration)** | 正しい判断で高く、曖昧・危険な事例で低いこと | 平均 0.70 以上 | 破壊的操作では 0.90 未満で遮断されること |
 | **推論遅延時間 (Latency)** | CPU 上での推論完了までの時間 | 30 秒以内 | 接続層の標準タイムアウト以内 |
 

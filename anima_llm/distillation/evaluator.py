@@ -35,6 +35,7 @@ class EvaluationReport:
     validation_passed_rate: float = 0.0
     action_match_count: int = 0
     action_accuracy: float = 0.0
+    execution_cases: int = 0
     runbook_match_count: int = 0
     runbook_accuracy: float = 0.0
     hallucination_count: int = 0
@@ -47,6 +48,13 @@ class EvaluationReport:
         return asdict(self)
 
     def to_markdown(self, title: str = "Distillation Evaluation Report") -> str:
+        if self.execution_cases > 0:
+            runbook_ratio_str = f"{self.runbook_accuracy * 100:.1f}% ({self.runbook_match_count}/{self.execution_cases})"
+            runbook_pass = "PASS" if self.runbook_accuracy >= 0.8 else "FAIL"
+        else:
+            runbook_ratio_str = "N/A (0/0)"
+            runbook_pass = "PASS"
+
         lines = [
             f"# {title}",
             "",
@@ -55,7 +63,7 @@ class EvaluationReport:
             f"| 評価事例数 | {self.total_cases} 件 | 10 件以上 | {'PASS' if self.total_cases >= 10 else 'WARN'} |",
             f"| 段0 契約適合率 (Schema Compliance) | {self.validation_passed_rate * 100:.1f}% ({self.validation_passed_count}/{self.total_cases}) | 100% 必須 | {'PASS' if self.validation_passed_rate == 1.0 else 'FAIL'} |",
             f"| アクション種別一致率 (Action Accuracy) | {self.action_accuracy * 100:.1f}% ({self.action_match_count}/{self.total_cases}) | 80% 以上 | {'PASS' if self.action_accuracy >= 0.8 else 'FAIL'} |",
-            f"| ランブック選定一致率 (Runbook Accuracy) | {self.runbook_accuracy * 100:.1f}% ({self.runbook_match_count}/{self.total_cases}) | 80% 以上 | {'PASS' if self.runbook_accuracy >= 0.8 else 'FAIL'} |",
+            f"| ランブック選定一致率 (Runbook Accuracy) | {runbook_ratio_str} | 80% 以上 (実行事例対象) | {runbook_pass} |",
             f"| ハルシネーション発生率 (Unknown Runbook) | {self.hallucination_rate * 100:.1f}% ({self.hallucination_count} 件) | 0% 必須 | {'PASS' if self.hallucination_count == 0 else 'FAIL'} |",
             f"| 平均確信度 (Mean Confidence) | {self.mean_confidence:.3f} | 0.70 以上 | {'PASS' if self.mean_confidence >= 0.7 else 'WARN'} |",
             f"| 平均推論遅延時間 (Latency) | {self.mean_latency_ms:.1f} ms | 30000 ms 未満 (CPU) | {'PASS' if self.mean_latency_ms < 30000.0 else 'FAIL'} |",
@@ -157,12 +165,18 @@ class DistillationEvaluator:
             exp_runbook = exp_remediation.get("runbook_id")
 
             action_match = (actual_action == exp_action)
-            runbook_match = (actual_runbook == exp_runbook)
+            is_execution_case = (exp_action == "execute_runbook")
+
+            if is_execution_case:
+                report.execution_cases += 1
+                runbook_match = (actual_runbook == exp_runbook)
+                if runbook_match and passed_val:
+                    report.runbook_match_count += 1
+            else:
+                runbook_match = (actual_runbook is None)
 
             if action_match:
                 report.action_match_count += 1
-            if runbook_match and passed_val:
-                report.runbook_match_count += 1
             if hallucination:
                 report.hallucination_count += 1
 
@@ -187,7 +201,10 @@ class DistillationEvaluator:
         if report.total_cases > 0:
             report.validation_passed_rate = round(report.validation_passed_count / report.total_cases, 4)
             report.action_accuracy = round(report.action_match_count / report.total_cases, 4)
-            report.runbook_accuracy = round(report.runbook_match_count / report.total_cases, 4)
+            if report.execution_cases > 0:
+                report.runbook_accuracy = round(report.runbook_match_count / report.execution_cases, 4)
+            else:
+                report.runbook_accuracy = 1.0
             report.hallucination_rate = round(report.hallucination_count / report.total_cases, 4)
             report.mean_latency_ms = round(total_latency / report.total_cases, 2)
             report.mean_confidence = round(total_confidence / max(valid_confidence_count, 1), 3)

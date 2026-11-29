@@ -107,6 +107,8 @@ class DistillationDatasetTests(unittest.TestCase):
 
         report = asyncio.run(evaluator.evaluate_service(oracle_generate))
         self.assertEqual(report.total_cases, len(self.eval_records))
+        self.assertEqual(report.execution_cases, 7)
+        self.assertEqual(report.runbook_match_count, 7)
         self.assertEqual(report.validation_passed_rate, 1.0)
         self.assertEqual(report.action_accuracy, 1.0)
         self.assertEqual(report.runbook_accuracy, 1.0)
@@ -202,6 +204,54 @@ class DistillationDatasetTests(unittest.TestCase):
         slow_report = EvaluationReport(total_cases=10, mean_latency_ms=30001.0)
         md_slow = slow_report.to_markdown()
         self.assertIn("| 平均推論遅延時間 (Latency) | 30001.0 ms | 30000 ms 未満 (CPU) | FAIL |", md_slow)
+
+    def test_evaluator_runbook_accuracy_execution_cases_only(self):
+        """Ensure runbook accuracy is calculated over execution cases only (excluding non-execution cases)."""
+        from anima_llm.distillation.evaluator import EvaluationReport
+
+        # 1. 5 matches out of 7 execution cases = 71.4% (FAIL) rather than 8/10 = 80.0% (PASS)
+        report = EvaluationReport(
+            total_cases=10,
+            execution_cases=7,
+            runbook_match_count=5,
+            runbook_accuracy=round(5 / 7, 4),
+        )
+        md = report.to_markdown()
+        self.assertIn("| ランブック選定一致率 (Runbook Accuracy) | 71.4% (5/7) | 80% 以上 (実行事例対象) | FAIL |", md)
+
+        # 2. 0 execution cases handles gracefully without ZeroDivisionError
+        empty_exec_report = EvaluationReport(
+            total_cases=5,
+            execution_cases=0,
+            runbook_match_count=0,
+            runbook_accuracy=1.0,
+        )
+        md_empty = empty_exec_report.to_markdown()
+        self.assertIn("| ランブック選定一致率 (Runbook Accuracy) | N/A (0/0) | 80% 以上 (実行事例対象) | PASS |", md_empty)
+
+        # 3. Test with DistillationEvaluator where 2 execution cases pick the wrong runbook
+        evaluator = DistillationEvaluator(EVAL_PATH)
+        exec_case_count = 0
+
+        async def imperfect_generate(req, diag_id):
+            nonlocal exec_case_count
+            for r in evaluator.records:
+                if r["request"]["incident_id"] == req["incident_id"]:
+                    resp = dict(r["expected_response"])
+                    resp["diagnosis_id"] = diag_id
+                    if resp["selected_remediation"]["action_type"] == "execute_runbook":
+                        exec_case_count += 1
+                        # Fail 2 of the 7 execution cases
+                        if exec_case_count <= 2:
+                            resp["selected_remediation"]["runbook_id"] = "wrong_runbook_id"
+                    return json_text(resp)
+
+        eval_report = asyncio.run(evaluator.evaluate_service(imperfect_generate))
+        self.assertEqual(eval_report.execution_cases, 7)
+        self.assertEqual(eval_report.runbook_match_count, 5)
+        self.assertAlmostEqual(eval_report.runbook_accuracy, 5 / 7, places=3)
+        self.assertIn("71.4% (5/7)", eval_report.to_markdown())
+        self.assertIn("FAIL", eval_report.to_markdown())
 
     def test_evaluate_distillation_cli_json_output(self):
         """Ensure CLI --format json produces clean parseable JSON on stdout without mixed progress logs."""
