@@ -25,6 +25,7 @@
 
 - **段0（接続層と分類の契約の形式固定）**: 完了（Issue #1）。生成 LLM 接続層 API 仕様書（`docs/generative-llm-contract.md`）と分類契約（System One 形式）仕様書（`docs/classification-contract.md`）を固定。裏側の実体（推論ランタイムや分類バックエンド）の差し替えがクライアントコードを変更せずに行える契約を策定した。
 - **段1（A 案で提案のみ）**: llama.cpp で診断を生成し、人のレビュー用にランブックの候補と監査レコードを提示する。
+- **段2（読み取り専用の自動実行）**: 許可された確認作業を、呼び出し側が接続した実行側へ渡す。既定は提案のみ。
 
 ## 段1の使い方
 
@@ -42,3 +43,27 @@ python -m venv .venv
 標準出力の `response` は段0の応答形式です。`review` は人が確認するための表示データで、検証と確信度判定を通った候補、その引数、関連ログ、監査レコードIDを含みます。
 段1の `response.selected_remediation` は常に `escalate_to_human`（`runbook_id: null`）です。モデルが `no_action_needed` を返した場合も、人の確認に回します。障害時の `review.fallback_reason` には縮退理由を出します。
 判断ごとに監査ディレクトリへ JSON ファイルを永続化してから結果を表示します。監査ファイルにはモデルの生出力が含まれるため、運用者がアクセスを管理する場所を指定してください。
+
+## 段2の接続と切り戻し
+
+[ADR 0070 追補](https://github.com/goodnasubi/sigil/blob/d60d4fdc450e77592fcd0780c5a63bc184b6d07a/docs/decisions/0070-anima-llm-stage-plan.md) に基づく許可範囲は次のとおりです。
+
+| ランブック ID | 読み取り専用の操作 | 引数と対象 |
+|---|---|---|
+| `inspect_disk` | ディスク使用状況の確認 | 引数なし。実行側が持つ所定のディスクの確認先 |
+| `inspect_queue` | サービスキューの確認 | 引数なし。実行側が持つ所定のサービスキューの確認先 |
+
+引数の範囲は[段1の候補定義](tests/fixtures/disk-pressure.json)に従います。段0の検証と確信度判定を通った `safe` の候補について、固定された ID と空の引数だけを自動実行の対象にします。対象パスやキュー名を指定する引数、状態を変更する対処は自動実行の対象外です。リクエストの候補スキーマやモデル出力に項目を追加しても、この範囲は広がりません。範囲の変更には所有者の承認と ADR の追補が必要です。
+
+組み込み側は、所定の確認先だけを読み取る実行側を用意します。実行側の `async inspect_disk()` と `async inspect_queue()` は引数を受け取らず、成功時は JSON 化できる結果を返し、失敗時は例外を送出します。呼び出し側が信頼する実行側を明示的に渡すと自動実行が有効になります。切り戻すには次の診断から `inspector` を省略するか、段1の `propose` を呼びます。CLI は段1の入口です。
+
+```python
+report = await service.diagnose(incident, inspector=read_only_inspector)
+report = await service.diagnose(incident)  # 提案のみに切り戻す
+```
+
+自動実行を許可した判断は、呼び出し前に `automation.status = "dispatch_authorized"` として永続化します。監査の永続化に失敗した場合、実行側は呼び出されません。呼び出した場合は、結果または失敗の種別を別の監査レコードに記録し、`decision_record_id` で元の判断と結び付けます。許可レコードだけが残る場合は、結果を確認できない状態です。
+
+自動実行を有効にした場合、呼び出し側は `execution` で実行結果、見送り、または許可範囲外の理由を確認できます。成功時の `response.selected_remediation` は実施済みの判断を示します。呼び出し側で再実行しないでください。範囲外や実行失敗時は人の確認に回します。
+
+試験は `python -m unittest discover -s tests -v` で再現できます。段2の試験ではループバックのランタイムと記録用の実行側を使い、両ランブックの呼び出し、監査記録の関連付け、拒否と縮退、提案のみへの切り戻しを確認します。

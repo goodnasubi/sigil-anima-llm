@@ -1,5 +1,6 @@
-"""Validate, record and present stage-1 decisions for human review."""
+"""Validate and audit decisions before review or read-only execution."""
 
+import asyncio
 import os
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -25,6 +26,10 @@ class ProposalService:
         self.threshold = threshold
 
     async def propose(self, request):
+        return await self.diagnose(request)
+
+    async def diagnose(self, request, *, inspector=None):
+        """Opt into stage 2 by supplying a trusted read-only inspector."""
         request_json = json_text(request, sort_keys=True, separators=(",", ":"))
         candidates = validate_request(request)
         incident_id = request["incident_id"]
@@ -95,8 +100,23 @@ class ProposalService:
             "decision_adopted": False, "fallback_triggered": reason is not None,
             "fallback_reason": reason, "latency_ms": latency_ms,
         }
+        inspection = None
+        if inspector is not None:
+            if review_candidate is None:
+                audit["automation"] = {"status": "skipped", "reason": reason or "no_runbook"}
+            else:
+                inspection = self.approved_inspection(inspector, review_candidate)
+                if inspection is None:
+                    audit["automation"] = {"status": "denied", "reason": "outside_automation_scope"}
+                else:
+                    audit["decision_adopted"] = True
+                    audit["automation"] = {
+                        "status": "dispatch_authorized",
+                        "runbook_id": review_candidate["runbook_id"],
+                        "runbook_parameters": {},
+                    }
         self.write_audit(audit)
-        return {
+        result = {
             "response": response,
             "review": {
                 "candidate": review_candidate, "fallback_reason": reason,
@@ -105,6 +125,51 @@ class ProposalService:
                 "audit_record_id": audit["record_id"],
             },
         }
+
+        if inspector is not None:
+            if inspection is None:
+                result["execution"] = audit["automation"]
+            else:
+                outcome = await self.run_inspection(inspection, audit)
+                result["execution"] = outcome
+                if outcome["status"] == "succeeded":
+                    response["selected_remediation"] = {
+                        "action_type": "execute_runbook",
+                        "runbook_id": review_candidate["runbook_id"],
+                        "runbook_parameters": {},
+                    }
+        return result
+
+    @staticmethod
+    def approved_inspection(inspector, candidate):
+        if candidate["risk_level"] != "safe" or candidate["runbook_parameters"]:
+            return None
+        if candidate["runbook_id"] == "inspect_disk":
+            return inspector.inspect_disk
+        if candidate["runbook_id"] == "inspect_queue":
+            return inspector.inspect_queue
+        return None
+
+    async def run_inspection(self, inspection, decision):
+        outcome = {
+            "record_id": str(uuid4()), "decision_record_id": decision["record_id"],
+            "incident_id": decision["incident_id"],
+            "runbook_id": decision["automation"]["runbook_id"],
+            "runbook_parameters": {}, "started_at": utc_now(),
+        }
+        try:
+            result = await inspection()
+            json_text(result)
+            outcome.update(status="succeeded", result=result)
+        except asyncio.CancelledError:
+            outcome.update(status="cancelled")
+            raise
+        except Exception as error:
+            outcome.update(status="failed", error_type=type(error).__name__)
+        finally:
+            outcome["timestamp"] = utc_now()
+            self.write_audit(outcome)
+        return outcome
 
     def write_audit(self, record):
         self.audit_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
