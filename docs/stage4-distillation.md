@@ -76,7 +76,7 @@ ADR 0070（Sigil リポジトリ `docs/decisions/0070-anima-llm-stage-plan.md`�
 - **GGUF 変換と量子化**: 学習完了後、LoRA 重みをベースモデルにマージし、llama.cpp の `convert_hf_to_gguf.py` および `llama-quantize` により `Q4_K_M` 形式へ量子化変換。
 - **スモークテストと実バックエンド比較評価**:
   - **ハーネススモークテスト**: `mock_oracle` を用いて、データセットおよび評価ハーネスの動作確認・疎通検証を事前スモークテストとして実施。
-  - **実バックエンド評価**: 最終比較評価セルでは、エクスポートされた量子化重み（GGUF: `distilled_qwen_q4_k_m.gguf`）のハッシュ値を検証し、Sigil ネイティブ推論バックエンド（`native`）へ読み込んで実際の CPU 推論を実行。契約適合率・アクション一致率・ランブック選定一致率・実測遅延を客観的に比較測定。
+  - **実バックエンド評価**: 最終比較評価セルの直前に、量子化重み `distilled_qwen_q4_k_m.gguf` の SHA-256 を計算し、その GGUF を読み込むローカルの llama.cpp サーバーを起動する。サーバーの起動後、SHA-256 を含む評価設定を `distilled_llama_cpp_config.json` に保存する。最終セルでは `scripts/evaluate_distillation.py` を `--backend llama_cpp --config distilled_llama_cpp_config.json` で実行し、同サーバーで `data/distillation/eval.jsonl` の CPU 推論を行う。契約適合率・アクション一致率・ランブック選定一致率・実測遅延を測定する。
 
 ---
 
