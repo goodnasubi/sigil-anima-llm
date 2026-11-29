@@ -73,7 +73,6 @@ class ProposalService:
                     "diagnosis_id", "incident_id", "root_cause_analysis", "rationale", "confidence",
                 )
             }
-            action = parsed["selected_remediation"]["action_type"]
         else:
             response = {
                 "diagnosis_id": diagnosis_id, "incident_id": incident_id,
@@ -81,11 +80,8 @@ class ProposalService:
                 "rationale": f"Human investigation required ({reason}).",
                 "confidence": 0,
             }
-            action = "escalate_to_human"
-        if reason is not None or action == "execute_runbook":
-            action = "escalate_to_human"
         response["selected_remediation"] = {
-            "action_type": action, "runbook_id": None, "runbook_parameters": {},
+            "action_type": "escalate_to_human", "runbook_id": None, "runbook_parameters": {},
         }
         validate_response(response, incident_id, candidates)
 
