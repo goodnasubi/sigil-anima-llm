@@ -8,7 +8,7 @@ from time import monotonic
 from uuid import uuid4
 
 from .contract import json_text, parse_json, validate_request, validate_response
-from .llama_cpp import RuntimeFailure
+from .runtime import RuntimeFailure
 
 
 def utc_now():
