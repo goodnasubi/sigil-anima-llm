@@ -24,4 +24,21 @@
 ## 状態
 
 - **段0（接続層と分類の契約の形式固定）**: 完了（Issue #1）。生成 LLM 接続層 API 仕様書（`docs/generative-llm-contract.md`）と分類契約（System One 形式）仕様書（`docs/classification-contract.md`）を固定。裏側の実体（推論ランタイムや分類バックエンド）の差し替えがクライアントコードを変更せずに行える契約を策定した。
-- **段1（推論実体の実装とモデル選定・実測）**: 次の段。オープンウェイトモデル＋既存推論ランタイム（llama.cpp 等）を Sigil 側の接続層で包む A 案の実装に進む。
+- **段1（A 案で提案のみ）**: llama.cpp で診断を生成し、人のレビュー用にランブックの候補と監査レコードを提示する。
+
+## 段1の使い方
+
+Python 3.11 以上と、同じホストのループバックにバインドした llama.cpp が必要です。
+モデルとランタイムの指定は接続層の設定ファイルに置きます。呼び出し側の入力は[段0の生成契約](docs/generative-llm-contract.md)の診断リクエストです。
+
+```sh
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m anima_llm --config config.json --audit-dir audit tests/fixtures/disk-pressure.json
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+設定と実測の再現手順は[段1の実測記録](docs/stage1-evidence.md)を参照してください。
+標準出力の `response` は段0の応答形式です。`review` は人が確認するための表示データで、検証と確信度判定を通った候補、その引数、関連ログ、監査レコードIDを含みます。
+ランブックを提案するときの `response.selected_remediation` は `escalate_to_human` です。障害時の `review.fallback_reason` には縮退理由を出します。
+判断ごとに監査ディレクトリへ JSON ファイルを永続化してから結果を表示します。監査ファイルにはモデルの生出力が含まれるため、運用者がアクセスを管理する場所を指定してください。
