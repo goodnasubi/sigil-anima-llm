@@ -2,7 +2,6 @@
 
 import argparse
 import asyncio
-from hashlib import file_digest
 import math
 from pathlib import Path
 import sys
@@ -11,6 +10,7 @@ from jsonschema import SchemaError
 
 from .contract import json_text, parse_json
 from .llama_cpp import LlamaCpp
+from .native import RUNTIME_VERSION, NativeRuntime, verify_file
 from .proposal import ProposalService
 
 
@@ -26,21 +26,23 @@ def load_service(config, audit_dir):
                 raise ValueError(f"{key} must be a nonempty string")
     if type(metadata["context_window_tokens"]) is not int or metadata["context_window_tokens"] <= 0:
         raise ValueError("context_window_tokens must be a positive integer")
-    with Path(config["weights_path"]).open("rb") as weights:
-        if file_digest(weights, "sha256").hexdigest() != metadata["weights_sha256"]:
-            raise ValueError("configured weights SHA-256 does not match the local weights file")
+    weights = verify_file(config["weights_path"], metadata["weights_sha256"])
     timeout = config.get("timeout_seconds", 30)
     if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout_seconds must be finite and positive")
     threshold = config.get("confidence_threshold", 0.70)
     if type(threshold) not in (int, float):
         raise ValueError("confidence_threshold must be numeric")
-    if source["provider"] != "llama.cpp":
+    provider = source["provider"]
+    context_window = metadata["context_window_tokens"]
+    if provider == "llama.cpp":
+        backend = LlamaCpp(config["url"], timeout, weights, source["runtime_version"], context_window)
+    elif provider == "sigil-native":
+        if source["runtime_version"] != RUNTIME_VERSION:
+            raise ValueError("configured native runtime version does not match")
+        backend = NativeRuntime(weights, context_window, timeout)
+    else:
         raise ValueError("unsupported generation backend")
-    backend = LlamaCpp(
-        config["url"], timeout, config["weights_path"], source["runtime_version"],
-        metadata["context_window_tokens"],
-    )
     return ProposalService(backend, source, metadata, audit_dir, threshold)
 
 

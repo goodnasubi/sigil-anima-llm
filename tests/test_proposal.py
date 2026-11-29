@@ -40,7 +40,7 @@ def proposal(schema, runbook_id, confidence, parameters):
 
 
 @contextmanager
-def runtime(make_text, delay, *, build_info="test"):
+def runtime(make_text, delay, *, build_info="test", weights="/tmp/test.gguf", context_window=8192):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -49,8 +49,8 @@ def runtime(make_text, delay, *, build_info="test"):
             self.send_response(200)
             self.end_headers()
             self.wfile.write(json.dumps({
-                "build_info": build_info, "model_path": "/tmp/test.gguf",
-                "default_generation_settings": {"n_ctx": 8192},
+                "build_info": build_info, "model_path": str(weights),
+                "default_generation_settings": {"n_ctx": context_window},
             }).encode())
 
         def do_POST(self):
