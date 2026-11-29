@@ -40,5 +40,5 @@ python -m venv .venv
 
 設定と実測の再現手順は[段1の実測記録](docs/stage1-evidence.md)を参照してください。
 標準出力の `response` は段0の応答形式です。`review` は人が確認するための表示データで、検証と確信度判定を通った候補、その引数、関連ログ、監査レコードIDを含みます。
-ランブックを提案するときの `response.selected_remediation` は `escalate_to_human` です。障害時の `review.fallback_reason` には縮退理由を出します。
+段1の `response.selected_remediation` は常に `escalate_to_human`（`runbook_id: null`）です。モデルが `no_action_needed` を返した場合も、人の確認に回します。障害時の `review.fallback_reason` には縮退理由を出します。
 判断ごとに監査ディレクトリへ JSON ファイルを永続化してから結果を表示します。監査ファイルにはモデルの生出力が含まれるため、運用者がアクセスを管理する場所を指定してください。

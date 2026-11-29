@@ -40,7 +40,7 @@ def proposal(schema, runbook_id, confidence, parameters):
 
 
 @contextmanager
-def runtime(make_text, delay):
+def runtime(make_text, delay, *, build_info="test"):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -49,7 +49,7 @@ def runtime(make_text, delay):
             self.send_response(200)
             self.end_headers()
             self.wfile.write(json.dumps({
-                "build_info": "test", "model_path": "/tmp/test.gguf",
+                "build_info": build_info, "model_path": "/tmp/test.gguf",
                 "default_generation_settings": {"n_ctx": 8192},
             }).encode())
 
@@ -81,6 +81,49 @@ def runtime(make_text, delay):
 
 
 class ProposalTests(unittest.TestCase):
+    def test_no_action_needed_is_escalated_for_review(self):
+        model_remediation = {
+            "action_type": "no_action_needed", "runbook_id": None, "runbook_parameters": {},
+        }
+
+        def make_text(schema):
+            response = proposal(schema, None, 0.99, {})
+            response["selected_remediation"] = model_remediation
+            return json.dumps(response)
+
+        with TemporaryDirectory() as temp, runtime(make_text, 0) as (url, _):
+            audit_dir = Path(temp)
+            service = ProposalService(LlamaCpp(url, 0.25, "/tmp/test.gguf", "test", 8192), SOURCE, MODEL, audit_dir)
+            result = asyncio.run(service.propose(INCIDENT))
+            review = result["review"]
+            audit = json.loads((audit_dir / f"{review['audit_record_id']}.json").read_text())
+
+        self.assertEqual(result["response"]["selected_remediation"], {
+            "action_type": "escalate_to_human", "runbook_id": None, "runbook_parameters": {},
+        })
+        self.assertIsNone(review["candidate"])
+        self.assertIsNone(review["fallback_reason"])
+        self.assertEqual(audit["parsed_response"]["selected_remediation"], model_remediation)
+        self.assertFalse(audit["decision_adopted"])
+
+    def test_runtime_identity_mismatch_stops_before_generation(self):
+        with TemporaryDirectory() as temp, runtime(None, 0, build_info="unexpected") as (url, requests):
+            audit_dir = Path(temp)
+            service = ProposalService(LlamaCpp(url, 0.25, "/tmp/test.gguf", "test", 8192), SOURCE, MODEL, audit_dir)
+            result = asyncio.run(service.propose(INCIDENT))
+            review = result["review"]
+            audit = json.loads((audit_dir / f"{review['audit_record_id']}.json").read_text())
+
+        self.assertEqual(requests, ["/props"])
+        self.assertEqual(result["response"]["selected_remediation"], {
+            "action_type": "escalate_to_human", "runbook_id": None, "runbook_parameters": {},
+        })
+        self.assertIsNone(review["candidate"])
+        self.assertEqual(review["fallback_reason"], "runtime_identity_mismatch")
+        self.assertTrue(audit["fallback_triggered"])
+        self.assertEqual(audit["fallback_reason"], "runtime_identity_mismatch")
+        self.assertFalse(audit["decision_adopted"])
+
     def test_stage1_decisions(self):
         for reason, valid, runbook_id, confidence, parameters, risk, present in (
             (None, True, "inspect_disk", 0.99, {}, "safe", True),
