@@ -64,6 +64,21 @@ class DistillationDatasetTests(unittest.TestCase):
         eval_digests = {sha256(json_text(r["request"], sort_keys=True).encode()).hexdigest() for r in self.eval_records}
         self.assertEqual(train_digests & eval_digests, set(), "Detected duplicate request digest between train and eval")
 
+    def test_candidate_positions_are_balanced(self):
+        """Ensure the correct candidate position varies across positions (0, 1, 2) in both splits."""
+        for split_name, records in [("train", self.train_records), ("eval", self.eval_records)]:
+            positions = []
+            for rec in records:
+                if rec["expected_response"]["selected_remediation"]["action_type"] == "execute_runbook":
+                    rb = rec["expected_response"]["selected_remediation"]["runbook_id"]
+                    cands = [c["runbook_id"] for c in rec["request"]["runbook_candidates"]]
+                    positions.append(cands.index(rb))
+            distinct_positions = set(positions)
+            self.assertGreater(len(distinct_positions), 1, f"{split_name} candidates must not all be at the same index")
+            self.assertIn(0, distinct_positions, f"{split_name} should have examples at position 0")
+            self.assertIn(1, distinct_positions, f"{split_name} should have examples at position 1")
+            self.assertTrue(any(p > 0 for p in positions), f"{split_name} must vary positions beyond index 0")
+
     def test_privacy_and_security_sanitization(self):
         """Ensure no secrets, passwords, tokens, real personal emails, or real IPs exist."""
         forbidden_patterns = [
@@ -187,6 +202,25 @@ class DistillationDatasetTests(unittest.TestCase):
         slow_report = EvaluationReport(total_cases=10, mean_latency_ms=30001.0)
         md_slow = slow_report.to_markdown()
         self.assertIn("| 平均推論遅延時間 (Latency) | 30001.0 ms | 30000 ms 未満 (CPU) | FAIL |", md_slow)
+
+    def test_evaluate_distillation_cli_json_output(self):
+        """Ensure CLI --format json produces clean parseable JSON on stdout without mixed progress logs."""
+        import subprocess
+        import sys
+
+        cmd = [
+            sys.executable,
+            str(Path(__file__).resolve().parent.parent / "scripts" / "evaluate_distillation.py"),
+            "--backend", "mock_oracle",
+            "--format", "json",
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        # stderr should contain the progress message
+        self.assertIn("Evaluating 10 cases", result.stderr)
+        # stdout should be clean valid JSON
+        parsed = json.loads(result.stdout)
+        self.assertEqual(parsed["total_cases"], len(self.eval_records))
+        self.assertEqual(parsed["validation_passed_rate"], 1.0)
 
 
 if __name__ == "__main__":

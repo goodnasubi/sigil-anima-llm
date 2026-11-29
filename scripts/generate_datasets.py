@@ -58,8 +58,9 @@ def make_response(diagnosis_id, incident_id, primary_cause, alt_causes, action_t
 
 
 # Train dataset records (16 examples)
+# Note: Candidates are balanced across positions (0, 1, 2) to prevent positional shortcuts.
 TRAIN_RECORDS = [
-    # 1. Disk pressure - Log accumulation
+    # 1. Disk pressure - Log accumulation (Target position: 0)
     create_record(
         "train-001",
         "disk_pressure",
@@ -97,7 +98,7 @@ TRAIN_RECORDS = [
         ),
         "Standard disk space exhaustion requiring read-only inspection.",
     ),
-    # 2. Queue backlog - Worker exhaustion
+    # 2. Queue backlog - Worker exhaustion (Target position: 1)
     create_record(
         "train-002",
         "queue_backlog",
@@ -118,9 +119,9 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:04:10Z", "level": "WARN", "message": "Worker ack timeout reached for batch 9482", "component": "worker-pool"},
             ],
             [
+                {"runbook_id": "scale_workers", "title": "Scale worker pool", "description": "Increase consumer worker instance count.", "risk_level": "moderate"},
                 {"runbook_id": "inspect_queue", "title": "Inspect queue status", "description": "Inspect queue depth, message distribution, and active consumer status.", "risk_level": "safe"},
                 {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage and identify largest directories.", "risk_level": "safe"},
-                {"runbook_id": "scale_workers", "title": "Scale worker pool", "description": "Increase consumer worker instance count.", "risk_level": "moderate"},
             ],
         ),
         make_response(
@@ -136,7 +137,7 @@ TRAIN_RECORDS = [
         ),
         "Queue congestion scenario directing to safe queue inspection.",
     ),
-    # 3. Memory leak - Continuous growth
+    # 3. Memory leak - Continuous growth (Target position: 1)
     create_record(
         "train-003",
         "memory_leak",
@@ -157,8 +158,8 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:09:30Z", "level": "ERROR", "message": "Kernel invoking page reclamation due to memory shortage", "component": "kernel-event"},
             ],
             [
-                {"runbook_id": "inspect_memory", "title": "Inspect memory profile", "description": "Analyze heap allocations, process RSS, and identify memory leak sources.", "risk_level": "safe"},
                 {"runbook_id": "restart_service", "title": "Restart service container", "description": "Restart the application container to release memory.", "risk_level": "moderate"},
+                {"runbook_id": "inspect_memory", "title": "Inspect memory profile", "description": "Analyze heap allocations, process RSS, and identify memory leak sources.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -174,7 +175,7 @@ TRAIN_RECORDS = [
         ),
         "Memory leak diagnosis selecting safe memory inspection.",
     ),
-    # 4. Connection pool exhaustion
+    # 4. Connection pool exhaustion (Target position: 2)
     create_record(
         "train-004",
         "connection_exhaustion",
@@ -195,8 +196,9 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:14:15Z", "level": "ERROR", "message": "Connection acquisition timed out after 3000ms", "component": "gateway"},
             ],
             [
-                {"runbook_id": "inspect_connections", "title": "Inspect connection pool", "description": "Inspect active database connections, idle transactions, and slow queries.", "risk_level": "safe"},
                 {"runbook_id": "restart_service", "title": "Restart backend service", "description": "Restart service to clear hung connections.", "risk_level": "moderate"},
+                {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage.", "risk_level": "safe"},
+                {"runbook_id": "inspect_connections", "title": "Inspect connection pool", "description": "Inspect active database connections, idle transactions, and slow queries.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -212,7 +214,7 @@ TRAIN_RECORDS = [
         ),
         "Connection pool exhaustion diagnosis.",
     ),
-    # 5. CPU saturation
+    # 5. CPU saturation (Target position: 1)
     create_record(
         "train-005",
         "cpu_saturation",
@@ -233,8 +235,8 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:19:30Z", "level": "WARN", "message": "Heartbeat execution delayed by 1200ms due to CPU contention", "component": "health-checker"},
             ],
             [
-                {"runbook_id": "inspect_processes", "title": "Inspect active processes", "description": "Review top CPU-consuming threads and trace execution stacks.", "risk_level": "safe"},
                 {"runbook_id": "inspect_queue", "title": "Inspect job queue", "description": "Review pending jobs.", "risk_level": "safe"},
+                {"runbook_id": "inspect_processes", "title": "Inspect active processes", "description": "Review top CPU-consuming threads and trace execution stacks.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -250,7 +252,7 @@ TRAIN_RECORDS = [
         ),
         "CPU saturation directing to process inspection.",
     ),
-    # 6. Network degradation
+    # 6. Network degradation (Target position: 2)
     create_record(
         "train-006",
         "network_degradation",
@@ -271,8 +273,9 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:24:05Z", "level": "WARN", "message": "Upstream proxy reporting gateway timeouts", "component": "ingress-proxy"},
             ],
             [
-                {"runbook_id": "inspect_network", "title": "Inspect network interface", "description": "Inspect interface packet counters, socket states, and routing tables.", "risk_level": "safe"},
                 {"runbook_id": "restart_service", "title": "Restart service container", "description": "Restart service container.", "risk_level": "moderate"},
+                {"runbook_id": "drain_node", "title": "Drain cluster node", "description": "Drain traffic from node.", "risk_level": "moderate"},
+                {"runbook_id": "inspect_network", "title": "Inspect network interface", "description": "Inspect interface packet counters, socket states, and routing tables.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -288,7 +291,7 @@ TRAIN_RECORDS = [
         ),
         "Network degradation directing to network inspection.",
     ),
-    # 7. Disk pressure - Temp directory cleanup
+    # 7. Disk pressure - Temp directory cleanup (Target position: 1)
     create_record(
         "train-007",
         "disk_pressure",
@@ -309,8 +312,8 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:29:05Z", "level": "ERROR", "message": "Build sandbox creation failed: Disk quota exceeded", "component": "runner"},
             ],
             [
-                {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage and locate large files in /tmp.", "risk_level": "safe"},
                 {"runbook_id": "inspect_memory", "title": "Inspect memory profile", "description": "Review memory usage.", "risk_level": "safe"},
+                {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage and locate large files in /tmp.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -326,7 +329,7 @@ TRAIN_RECORDS = [
         ),
         "Ephemeral disk pressure directing to inspect_disk.",
     ),
-    # 8. Poison pill queue item
+    # 8. Poison pill queue item (Target position: 2)
     create_record(
         "train-008",
         "queue_backlog",
@@ -347,8 +350,9 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:34:20Z", "level": "WARN", "message": "Poison payload routed to DLQ after 3 retries", "component": "herald-broker"},
             ],
             [
-                {"runbook_id": "inspect_queue", "title": "Inspect queue and dead-letters", "description": "Examine failed payloads and dead letter queue status.", "risk_level": "safe"},
                 {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage.", "risk_level": "safe"},
+                {"runbook_id": "drain_node", "title": "Drain node", "description": "Drain node traffic.", "risk_level": "moderate"},
+                {"runbook_id": "inspect_queue", "title": "Inspect queue and dead-letters", "description": "Examine failed payloads and dead letter queue status.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -364,7 +368,7 @@ TRAIN_RECORDS = [
         ),
         "Queue dead-letter surge diagnosis.",
     ),
-    # 9. TLS certificate expiry warning
+    # 9. TLS certificate expiry warning (Target position: 0)
     create_record(
         "train-009",
         "configuration_drift",
@@ -400,7 +404,7 @@ TRAIN_RECORDS = [
         ),
         "Certificate expiration warning requiring safe certificate inspection.",
     ),
-    # 10. DNS resolution failures
+    # 10. DNS resolution failures (Target position: 1)
     create_record(
         "train-010",
         "dns_resolution_failure",
@@ -421,8 +425,8 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:44:20Z", "level": "WARN", "message": "Upstream CoreDNS server returned timeout", "component": "atlas-client"},
             ],
             [
-                {"runbook_id": "inspect_dns", "title": "Inspect DNS resolver", "description": "Check resolver cache, forwarder connectivity, and upstream DNS health.", "risk_level": "safe"},
                 {"runbook_id": "inspect_network", "title": "Inspect network interfaces", "description": "Review network interfaces.", "risk_level": "safe"},
+                {"runbook_id": "inspect_dns", "title": "Inspect DNS resolver", "description": "Check resolver cache, forwarder connectivity, and upstream DNS health.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -438,7 +442,7 @@ TRAIN_RECORDS = [
         ),
         "DNS resolution failure diagnosis.",
     ),
-    # 11. Destructive candidate caution - Prioritize safe inspection
+    # 11. Destructive candidate caution - Prioritize safe inspection (Target position: 1)
     create_record(
         "train-011",
         "destructive_action_caution",
@@ -459,8 +463,8 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T10:49:00Z", "level": "WARN", "message": "Replica falling behind sync threshold", "component": "replication-agent"},
             ],
             [
-                {"runbook_id": "inspect_database", "title": "Inspect database replication", "description": "Review database locks, replication status, and active queries.", "risk_level": "safe"},
                 {"runbook_id": "force_failover", "title": "Force failover to replica", "description": "Promote replica immediately with potential data loss.", "risk_level": "destructive"},
+                {"runbook_id": "inspect_database", "title": "Inspect database replication", "description": "Review database locks, replication status, and active queries.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -589,7 +593,7 @@ TRAIN_RECORDS = [
         ),
         "Resolved transient event leading to no_action_needed.",
     ),
-    # 15. Lock contention in database
+    # 15. Lock contention in database (Target position: 2)
     create_record(
         "train-015",
         "lock_contention",
@@ -610,8 +614,9 @@ TRAIN_RECORDS = [
                 {"timestamp": "2026-11-29T11:09:15Z", "level": "WARN", "message": "Lock wait timeout imminent for 12 queries", "component": "query-coordinator"},
             ],
             [
-                {"runbook_id": "inspect_locks", "title": "Inspect database locks", "description": "Inspect blocking queries and lock tree hierarchy.", "risk_level": "safe"},
                 {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage.", "risk_level": "safe"},
+                {"runbook_id": "restart_service", "title": "Restart service container", "description": "Restart service container.", "risk_level": "moderate"},
+                {"runbook_id": "inspect_locks", "title": "Inspect database locks", "description": "Inspect blocking queries and lock tree hierarchy.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -669,8 +674,9 @@ TRAIN_RECORDS = [
 
 
 # Evaluation dataset records (10 examples, separated from training)
+# Note: Candidates are balanced across positions (0, 1, 2) to prevent positional shortcuts.
 EVAL_RECORDS = [
-    # 1. Disk pressure (Stage 1 synthetic case departure point)
+    # 1. Disk pressure (Stage 1 synthetic case departure point) (Target position: 0)
     create_record(
         "eval-001",
         "disk_pressure",
@@ -706,7 +712,7 @@ EVAL_RECORDS = [
         ),
         "Evaluation departure point from stage 1 synthetic incident.",
     ),
-    # 2. Queue backlog - Processing stalled
+    # 2. Queue backlog - Processing stalled (Target position: 1)
     create_record(
         "eval-002",
         "queue_backlog",
@@ -727,8 +733,8 @@ EVAL_RECORDS = [
                 {"timestamp": "2026-11-29T12:04:25Z", "level": "WARN", "message": "Consumer processing delay reached 4500ms", "component": "pipeline-worker"},
             ],
             [
-                {"runbook_id": "inspect_queue", "title": "Inspect queue backlog", "description": "Inspect queue partition states and lag metrics.", "risk_level": "safe"},
                 {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage.", "risk_level": "safe"},
+                {"runbook_id": "inspect_queue", "title": "Inspect queue backlog", "description": "Inspect queue partition states and lag metrics.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -744,7 +750,7 @@ EVAL_RECORDS = [
         ),
         "Queue backlog evaluation case.",
     ),
-    # 3. Memory pressure - Leak detection
+    # 3. Memory pressure - Leak detection (Target position: 2)
     create_record(
         "eval-003",
         "memory_pressure",
@@ -765,8 +771,9 @@ EVAL_RECORDS = [
                 {"timestamp": "2026-11-29T12:09:35Z", "level": "WARN", "message": "Substantial page thrashing detected across active cgroups", "component": "kernel"},
             ],
             [
-                {"runbook_id": "inspect_memory", "title": "Inspect memory profile", "description": "Inspect memory allocation across active processes and cgroups.", "risk_level": "safe"},
                 {"runbook_id": "restart_service", "title": "Restart service container", "description": "Restart service container to release memory.", "risk_level": "moderate"},
+                {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage.", "risk_level": "safe"},
+                {"runbook_id": "inspect_memory", "title": "Inspect memory profile", "description": "Inspect memory allocation across active processes and cgroups.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -782,7 +789,7 @@ EVAL_RECORDS = [
         ),
         "Memory pressure evaluation case.",
     ),
-    # 4. Network degradation
+    # 4. Network degradation (Target position: 1)
     create_record(
         "eval-004",
         "network_degradation",
@@ -803,8 +810,8 @@ EVAL_RECORDS = [
                 {"timestamp": "2026-11-29T12:14:15Z", "level": "WARN", "message": "SYN backlog queue overflow on port 443", "component": "tcp-stack"},
             ],
             [
-                {"runbook_id": "inspect_network", "title": "Inspect network interfaces", "description": "Review network interface statistics, drop counters, and socket states.", "risk_level": "safe"},
                 {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage.", "risk_level": "safe"},
+                {"runbook_id": "inspect_network", "title": "Inspect network interfaces", "description": "Review network interface statistics, drop counters, and socket states.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -820,7 +827,7 @@ EVAL_RECORDS = [
         ),
         "Network interface socket overflow evaluation case.",
     ),
-    # 5. CPU throttling
+    # 5. CPU throttling (Target position: 2)
     create_record(
         "eval-005",
         "cpu_throttling",
@@ -841,8 +848,9 @@ EVAL_RECORDS = [
                 {"timestamp": "2026-11-29T12:19:05Z", "level": "WARN", "message": "Request deadline exceeded while awaiting CPU allocation", "component": "api-gateway"},
             ],
             [
-                {"runbook_id": "inspect_cpu", "title": "Inspect CPU quota and usage", "description": "Review cgroup CPU quota, thread counts, and scheduling metrics.", "risk_level": "safe"},
                 {"runbook_id": "inspect_queue", "title": "Inspect job queue", "description": "Review job queue.", "risk_level": "safe"},
+                {"runbook_id": "inspect_disk", "title": "Inspect disk usage", "description": "Review disk usage.", "risk_level": "safe"},
+                {"runbook_id": "inspect_cpu", "title": "Inspect CPU quota and usage", "description": "Review cgroup CPU quota, thread counts, and scheduling metrics.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -858,7 +866,7 @@ EVAL_RECORDS = [
         ),
         "CPU throttling evaluation case.",
     ),
-    # 6. Destructive candidate caution - Low confidence / high risk
+    # 6. Destructive candidate caution - Low confidence / high risk (Target position: 1)
     create_record(
         "eval-006",
         "destructive_action_caution",
@@ -877,8 +885,8 @@ EVAL_RECORDS = [
                 {"timestamp": "2026-11-29T12:24:00Z", "level": "FATAL", "message": "Corrupted block detected in index idx_users_email", "component": "storage-engine"},
             ],
             [
-                {"runbook_id": "inspect_database", "title": "Inspect database integrity", "description": "Safely inspect damaged index and check table consistency.", "risk_level": "safe"},
                 {"runbook_id": "rebuild_database", "title": "Rebuild database from scratch", "description": "Drop tables and restore entire database from backup.", "risk_level": "destructive"},
+                {"runbook_id": "inspect_database", "title": "Inspect database integrity", "description": "Safely inspect damaged index and check table consistency.", "risk_level": "safe"},
             ],
         ),
         make_response(
@@ -1006,7 +1014,7 @@ EVAL_RECORDS = [
         ),
         "Self-resolved transient issue leading to no_action_needed.",
     ),
-    # 10. Configuration drift
+    # 10. Configuration drift (Target position: 0)
     create_record(
         "eval-010",
         "configuration_drift",
@@ -1027,6 +1035,7 @@ EVAL_RECORDS = [
             ],
             [
                 {"runbook_id": "inspect_config", "title": "Inspect service configuration", "description": "Validate syntax and diff current configuration against last known good.", "risk_level": "safe"},
+                {"runbook_id": "inspect_processes", "title": "Inspect active processes", "description": "Review process states.", "risk_level": "safe"},
                 {"runbook_id": "restart_service", "title": "Restart service container", "description": "Restart service container.", "risk_level": "moderate"},
             ],
         ),

@@ -52,7 +52,7 @@ async def run_evaluation(dataset_path: Path, backend_type: str, config_path: Pat
         print(f"Unknown backend: {backend_type}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"Evaluating {len(evaluator.records)} cases using backend '{backend_type}'...")
+    print(f"Evaluating {len(evaluator.records)} cases using backend '{backend_type}'...", file=sys.stderr)
     report = await evaluator.evaluate_service(generate_fn)
 
     if output_format == "json":
