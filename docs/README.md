@@ -10,3 +10,9 @@
 - **[classification-contract.md](classification-contract.md)**
   - 分類の契約（System One 形式）仕様書（段0 契約）。
   - 型つきの問いに確率と confidence で答える分類契約。3 種の問い型（Noul / Choice / Score）のリクエスト・レスポンス形式、既存 `POST /v1/systemone`（typesafe-ai）との対応関係、暫定バックエンドから将来の自前実装への差し替え方針を定義。
+- **[stage1-evidence.md](stage1-evidence.md)**
+  - 段1のモデル選定と実測証跡。
+- **[stage3-cutover.md](stage3-cutover.md)**
+  - 段3の切り替えと切り戻し手順。
+- **[stage4-distillation.md](stage4-distillation.md)**
+  - 段4の振る舞い蒸留仕様・データセット・Colab 学習手順および評価枠組み。
