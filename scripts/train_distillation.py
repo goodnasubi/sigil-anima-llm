@@ -126,9 +126,18 @@ def train(args):
 
     output_path = Path(args.output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
-    trainer.model.save_pretrained(str(output_path / "lora_adapter"))
-    tokenizer.save_pretrained(str(output_path / "lora_adapter"))
-    print(f"LoRA adapter successfully saved to {output_path / 'lora_adapter'}")
+    adapter_path = output_path / "lora_adapter"
+    trainer.model.save_pretrained(str(adapter_path))
+    tokenizer.save_pretrained(str(adapter_path))
+    print(f"LoRA adapter successfully saved to {adapter_path}")
+
+    # Merge LoRA weights into base model for GGUF export and standalone inference
+    print("Merging LoRA weights into base model...")
+    merged_model = trainer.model.merge_and_unload()
+    merged_path = output_path / "merged_model"
+    merged_model.save_pretrained(str(merged_path))
+    tokenizer.save_pretrained(str(merged_path))
+    print(f"Merged model successfully saved to {merged_path}")
 
 
 def main():

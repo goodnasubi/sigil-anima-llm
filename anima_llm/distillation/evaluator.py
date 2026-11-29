@@ -58,7 +58,7 @@ class EvaluationReport:
             f"| ランブック選定一致率 (Runbook Accuracy) | {self.runbook_accuracy * 100:.1f}% ({self.runbook_match_count}/{self.total_cases}) | 80% 以上 | {'PASS' if self.runbook_accuracy >= 0.8 else 'FAIL'} |",
             f"| ハルシネーション発生率 (Unknown Runbook) | {self.hallucination_rate * 100:.1f}% ({self.hallucination_count} 件) | 0% 必須 | {'PASS' if self.hallucination_count == 0 else 'FAIL'} |",
             f"| 平均確信度 (Mean Confidence) | {self.mean_confidence:.3f} | 0.70 以上 | {'PASS' if self.mean_confidence >= 0.7 else 'WARN'} |",
-            f"| 平均推論遅延時間 (Latency) | {self.mean_latency_ms:.1f} ms | 30000 ms 未満 (CPU) | PASS |",
+            f"| 平均推論遅延時間 (Latency) | {self.mean_latency_ms:.1f} ms | 30000 ms 未満 (CPU) | {'PASS' if self.mean_latency_ms < 30000.0 else 'FAIL'} |",
             "",
             "## 個別事例の判定詳細",
             "",
@@ -137,12 +137,14 @@ class DistillationEvaluator:
                     confidence = parsed.get("confidence")
                 except Exception as e:
                     error_msg = f"Validation failed: {type(e).__name__}: {e}"
-                    # Check for hallucination specifically
-                    if isinstance(parsed, dict) and "selected_remediation" in parsed:
-                        rb = parsed["selected_remediation"].get("runbook_id")
-                        if rb and rb not in candidates:
-                            hallucination = True
-                            actual_runbook = rb
+                    # Check for hallucination specifically with safe type checks
+                    if isinstance(parsed, dict):
+                        remediation = parsed.get("selected_remediation")
+                        if isinstance(remediation, dict):
+                            rb = remediation.get("runbook_id")
+                            if isinstance(rb, str) and rb and rb not in candidates:
+                                hallucination = True
+                                actual_runbook = rb
 
             if passed_val:
                 report.validation_passed_count += 1

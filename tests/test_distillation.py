@@ -121,6 +121,73 @@ class DistillationDatasetTests(unittest.TestCase):
         self.assertEqual(flawed_report.validation_passed_count, len(self.eval_records) - 2)
         self.assertEqual(flawed_report.hallucination_count, 1)
 
+    def test_evaluator_handles_malformed_remediation_types(self):
+        """Ensure evaluator safely handles non-dict remediation and non-string runbook_ids without crashing."""
+        evaluator = DistillationEvaluator(EVAL_PATH)
+
+        async def malformed_generate(req, diag_id):
+            idx = [r["request"]["incident_id"] for r in evaluator.records].index(req["incident_id"])
+            if idx == 0:
+                # selected_remediation is None
+                return json_text({
+                    "diagnosis_id": diag_id, "incident_id": req["incident_id"],
+                    "root_cause_analysis": {"primary_cause": "Fault"},
+                    "selected_remediation": None,
+                    "rationale": "Malformed null remediation.", "confidence": 0.8,
+                })
+            elif idx == 1:
+                # selected_remediation is a list
+                return json_text({
+                    "diagnosis_id": diag_id, "incident_id": req["incident_id"],
+                    "root_cause_analysis": {"primary_cause": "Fault"},
+                    "selected_remediation": ["execute_runbook", "inspect_queue"],
+                    "rationale": "Malformed list remediation.", "confidence": 0.8,
+                })
+            elif idx == 2:
+                # runbook_id is a unhashable list
+                return json_text({
+                    "diagnosis_id": diag_id, "incident_id": req["incident_id"],
+                    "root_cause_analysis": {"primary_cause": "Fault"},
+                    "selected_remediation": {"action_type": "execute_runbook", "runbook_id": ["inspect_disk"], "runbook_parameters": {}},
+                    "rationale": "Malformed runbook_id list.", "confidence": 0.8,
+                })
+            elif idx == 3:
+                # runbook_id is a dict
+                return json_text({
+                    "diagnosis_id": diag_id, "incident_id": req["incident_id"],
+                    "root_cause_analysis": {"primary_cause": "Fault"},
+                    "selected_remediation": {"action_type": "execute_runbook", "runbook_id": {"id": "inspect_disk"}, "runbook_parameters": {}},
+                    "rationale": "Malformed runbook_id dict.", "confidence": 0.8,
+                })
+            else:
+                for r in evaluator.records:
+                    if r["request"]["incident_id"] == req["incident_id"]:
+                        resp = dict(r["expected_response"])
+                        resp["diagnosis_id"] = diag_id
+                        return json_text(resp)
+
+        report = asyncio.run(evaluator.evaluate_service(malformed_generate))
+        # 4 malformed cases failed validation, remaining 6 passed
+        self.assertEqual(report.validation_passed_count, len(self.eval_records) - 4)
+        # None of the malformed cases should be counted as valid hallucination
+        self.assertEqual(report.hallucination_count, 0)
+        # Ensure error message is recorded
+        for i in range(4):
+            self.assertFalse(report.details[i].passed_validation)
+            self.assertIn("Validation failed", report.details[i].error_message)
+
+    def test_evaluator_latency_pass_fail_threshold(self):
+        """Ensure report markdown outputs PASS for latency < 30000ms and FAIL for >= 30000ms."""
+        from anima_llm.distillation.evaluator import EvaluationReport
+
+        fast_report = EvaluationReport(total_cases=10, mean_latency_ms=25000.0)
+        md_fast = fast_report.to_markdown()
+        self.assertIn("| 平均推論遅延時間 (Latency) | 25000.0 ms | 30000 ms 未満 (CPU) | PASS |", md_fast)
+
+        slow_report = EvaluationReport(total_cases=10, mean_latency_ms=30001.0)
+        md_slow = slow_report.to_markdown()
+        self.assertIn("| 平均推論遅延時間 (Latency) | 30001.0 ms | 30000 ms 未満 (CPU) | FAIL |", md_slow)
+
 
 if __name__ == "__main__":
     unittest.main()
