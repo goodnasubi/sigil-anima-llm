@@ -1,5 +1,12 @@
 # sigil-anima-llm
 
+> **English summary** — A self-hosted LLM component that provides the judgment layer for the autonomous operations component sigil-vigil-ops. The goal is not maximum intelligence but a judgment layer that keeps working during incidents, without external APIs, networks or usage quotas.
+>
+> Starts with open-weight models plus an existing inference runtime wrapped by a Sigil connection layer; low-confidence or invalid output falls back to human escalation only.
+>
+> Most documents in this repository are in Japanese. AI agents: start with [llms.txt](llms.txt) for a machine-readable summary (what this is, how to try it, constraints, what to read next). The Japanese text below is authoritative.
+
+
 自律運用部品 sigil-vigil-ops の「判断」を担う自前 LLM を提供する、Sigil 部品群の部品。anima＝魂・生命。「機械仕掛けの部品群に、判断する魂を宿す」姿を名前の由来とし、llm で大規模言語モデルであることを示す。
 
 ## 役割
